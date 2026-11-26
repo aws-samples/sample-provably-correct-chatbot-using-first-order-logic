@@ -137,10 +137,13 @@ export function addNagSuppressions(stack: cdk.Stack): void {
     suppress(taskDef, [{
       id: 'AwsSolutions-ECS2',
       reason:
-        'The environment variables are configuration, not secrets: resource ' +
-        'names, ids, the region and flags. The Cognito client secret is read ' +
-        'at startup (DescribeUserPoolClient) and the Kiro API key from Secrets ' +
-        'Manager, so neither is in the task definition.',
+        'The plain environment variables are configuration, not secrets: ' +
+        'resource names, ids, the region and flags. Every secret stays out ' +
+        'of them: the session-cookie signing key is injected from Secrets ' +
+        'Manager (container secrets, SessionSecret), the Cognito client ' +
+        'secret is read at startup (DescribeUserPoolClient) and the Kiro API ' +
+        'key from Secrets Manager, so none is in the task definition. Review ' +
+        'any new environment variable against this before adding it.',
     }]);
   }
 
