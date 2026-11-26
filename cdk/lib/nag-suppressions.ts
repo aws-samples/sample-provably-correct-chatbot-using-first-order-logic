@@ -97,6 +97,17 @@ export function addNagSuppressions(stack: cdk.Stack): void {
     },
   ]);
 
+  // --- Secrets ----------------------------------------------------------------
+  suppress('SessionSecret/Resource', [{
+    id: 'AwsSolutions-SMG4',
+    reason:
+      'The session-cookie signing key is a random 64-character value that ' +
+      'Secrets Manager generates; it is only ever read by ECS at task start. ' +
+      'Rotating it signs every user out and needs a service redeploy, so it ' +
+      'is rotated by hand (README: Rotate the session key). Add a rotation ' +
+      'Lambda that forces a new deployment for production.',
+  }]);
+
   // --- Storage ----------------------------------------------------------------
   suppress('TheoryStore/Resource', [{
     id: 'AwsSolutions-S1',

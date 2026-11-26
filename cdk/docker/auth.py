@@ -43,7 +43,13 @@ USER_POOL_ID = os.environ.get("COGNITO_USER_POOL_ID", "")
 CLIENT_ID = os.environ.get("COGNITO_CLIENT_ID", "")
 COGNITO_DOMAIN = os.environ.get("COGNITO_DOMAIN", "")  # Hosted UI domain host
 REGION = os.environ.get("COGNITO_REGION") or os.environ.get("AWS_REGION", "us-east-1")
-SESSION_SECRET = os.environ.get("SESSION_SECRET", "dev-insecure-secret")
+# Signs the session cookie: anyone who knows it can forge a session, so with
+# auth enabled it must be a random secret (the stack injects one from Secrets
+# Manager) and init() refuses to start without one. The fallback only serves
+# local runs without Cognito, which have no auth wall to bypass.
+_DEV_SESSION_SECRET = "dev-insecure-secret"
+SESSION_SECRET = os.environ.get("SESSION_SECRET") or _DEV_SESSION_SECRET
+MIN_SESSION_SECRET_LEN = 32
 
 # Auth is only ENABLED when the pool is configured. This lets the container
 # run locally (no Cognito) without an auth wall, and keeps /healthz honest.
@@ -109,6 +115,11 @@ def init() -> None:
                 "an auth wall")
         print("auth: Cognito not configured; running WITHOUT an auth wall")
         return
+    if SESSION_SECRET == _DEV_SESSION_SECRET or len(SESSION_SECRET) < MIN_SESSION_SECRET_LEN:
+        raise RuntimeError(
+            "auth: Cognito auth is enabled but SESSION_SECRET is unset or "
+            f"shorter than {MIN_SESSION_SECRET_LEN} characters; refusing to "
+            "start with a session key that could be guessed")
     _fetch_client_secret()
     _get_jwks()
     print(f"auth: Cognito auth ENABLED (pool {USER_POOL_ID})")

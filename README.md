@@ -155,7 +155,7 @@ flowchart TB
 
 **Builder task.** Adding a theory launches a Fargate task of its own (`cdk/docker/build_task.py`), so a build never competes with the web task and survives a redeploy of the web service. It ingests the document, generates the test set, and runs one kiro-cli session over all the sentences. The harness re-verifies the agent's theory independently and resumes the same session with its report until the theory meets the target or the budget runs out ([Appendix C](#appendix-c-functional-architecture-of-the-auto-formalizer)). It then generates the theory's suggested questions: up to as many new questions as the verified test questions, each from one window of the document and kept only if the theory proves an answer. Its progress (phases, each session's cost and verified count, the latest verified theory, the test set) is written to S3 and shown in the **Job Details** tab. **Kill** stops the builder task.
 
-**Edge and auth.** CloudFront terminates TLS, caches the content-hashed SPA assets and forwards everything else uncached to the ALB. The ALB's security group accepts HTTP only from CloudFront's origin-facing servers (the AWS-managed prefix list `com.amazonaws.global.cloudfront.origin-facing`). The app is private: every request needs a Cognito session cookie, and an unauthenticated viewer is redirected to the Hosted UI. Tokens are exchanged server-side (confidential client), so the browser only holds the app's own signed cookie.
+**Edge and auth.** CloudFront terminates TLS, caches the content-hashed SPA assets and forwards everything else uncached to the ALB. The ALB's security group accepts HTTP only from CloudFront's origin-facing servers (the AWS-managed prefix list `com.amazonaws.global.cloudfront.origin-facing`). The app is private: every request needs a Cognito session cookie, and an unauthenticated viewer is redirected to the Hosted UI. Tokens are exchanged server-side (confidential client), so the browser only holds the app's own signed cookie. The cookie's signing key is a random 64-character secret that Secrets Manager generates at deploy time (`SessionSecret`); ECS injects it into the web task, and the app refuses to start without one.
 
 **Credentials.** Both tasks reach Bedrock, S3 and DynamoDB through their task roles; there are no static credentials in the image. The roles may invoke only the Bedrock model IDs listed in [`cdk/lib/bedrock-models.ts`](cdk/lib/bedrock-models.ts). The builder reads the Kiro API key from Secrets Manager at runtime and removes every AWS credential variable from kiro-cli's environment, so the agent can never reach the task role.
 
@@ -214,7 +214,17 @@ To deploy from CodeBuild instead of a workstation, point a project of its own (`
 
 ### Security checks (cdk-nag)
 
-Every `cdk synth` and `cdk deploy` runs [cdk-nag](https://github.com/cdklabs/cdk-nag)'s AWS Solutions rules over the stack, and an unsuppressed finding fails it. The findings this sample accepts are suppressed in [`cdk/lib/nag-suppressions.ts`](cdk/lib/nag-suppressions.ts), each with its reason and what a production deployment should do instead. They are: no WAF, geo restriction or access logs on CloudFront, the ALB or S3; no VPC flow logs, Container Insights or DynamoDB point-in-time recovery; HTTP from CloudFront to the ALB (no custom domain or certificate); no Cognito MFA, threat protection or Plus feature plan; and the IAM wildcards CDK grants and Bedrock cross-region inference need. The synth writes the full report to `cdk/cdk.out/AwsSolutions-*-NagReport.csv`.
+Every `cdk synth` and `cdk deploy` runs [cdk-nag](https://github.com/cdklabs/cdk-nag)'s AWS Solutions rules over the stack, and an unsuppressed finding fails it. The findings this sample accepts are suppressed in [`cdk/lib/nag-suppressions.ts`](cdk/lib/nag-suppressions.ts), each with its reason and what a production deployment should do instead. They are: no WAF, geo restriction or access logs on CloudFront, the ALB or S3; no VPC flow logs, Container Insights or DynamoDB point-in-time recovery; HTTP from CloudFront to the ALB (no custom domain or certificate); no Cognito MFA, threat protection or Plus feature plan; no automatic rotation of the session signing key; and the IAM wildcards CDK grants and Bedrock cross-region inference need. The synth writes the full report to `cdk/cdk.out/AwsSolutions-*-NagReport.csv`.
+
+### Rotate the session key
+
+Rotating the session signing key invalidates every session cookie, so everyone signs in again. Put a new random value in the stack's `SessionSecret` (its name is in the Secrets Manager console), then restart the web tasks so ECS injects it:
+
+```bash
+aws secretsmanager put-secret-value --secret-id <SessionSecret ARN> \
+  --secret-string "$(openssl rand -hex 32)"
+aws ecs update-service --cluster <cluster> --service <web service> --force-new-deployment
+```
 
 ### Removing the stack
 

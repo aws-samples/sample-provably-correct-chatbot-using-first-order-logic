@@ -18,6 +18,7 @@ import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 
 export interface ChatbotStackProps extends cdk.StackProps {
   /** kiro-cli --model for theory builds; empty uses kiro-cli's default. */
@@ -229,6 +230,21 @@ export class ChatbotStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    // Signing key for the app's session cookie. Secrets Manager generates
+    // it at deploy time, so it is random and appears in no template, task
+    // definition or log; ECS injects it as SESSION_SECRET when a task
+    // starts. Anyone holding it can forge a session, so it must never be
+    // derived from stack or account names (auth.init refuses a short or
+    // default key). Rotating it signs every user out; see the README.
+    const sessionSecret = new secretsmanager.Secret(this, 'SessionSecret', {
+      description: 'Signing key for the chatbot web app session cookie',
+      generateSecretString: {
+        passwordLength: 64,
+        excludePunctuation: true,
+      },
+      removalPolicy: cdk.RemovalPolicy.DESTROY, // sandbox
+    });
+
     // --- Fargate service behind an ALB -----------------------------------
     // 2 vCPU / 8 GB: answer_q_from_chatbot fans out num_jobs=10 subprocesses
     // per question (multiprocessing), so it is CPU/memory hungry.
@@ -254,6 +270,11 @@ export class ChatbotStack extends cdk.Stack {
             streamPrefix: 'chatbot',
             logGroup,
           }),
+          // Read by the execution role at task start; the value never
+          // appears in the task definition.
+          secrets: {
+            SESSION_SECRET: ecs.Secret.fromSecretsManager(sessionSecret),
+          },
           environment: {
             // Keep the app off Langfuse/OTel unless the user wires keys later.
             DISABLE_LANGFUSE: '1',
@@ -272,10 +293,6 @@ export class ChatbotStack extends cdk.Stack {
             COGNITO_DOMAIN:
               `${userPoolDomain.domainName}.auth.${this.region}.amazoncognito.com`,
             COGNITO_REGION: this.region,
-            // Random per-deploy signing key for the app session cookie would
-            // reset sessions on every deploy; a stable one lives in the app's
-            // SESSION_SECRET env, defaulted here to a stack-stable token.
-            SESSION_SECRET: cdk.Names.uniqueId(this) + this.account,
             // --- Theory store (tabs 2/3/4) ---
             THEORY_STORE_BUCKET: theoryBucket.bucketName,
             THEORIES_TABLE: theoriesTable.tableName,
