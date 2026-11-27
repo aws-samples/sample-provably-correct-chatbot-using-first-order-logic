@@ -37,11 +37,15 @@ Before describing how this project works, I will first set some context by intro
 
 ## Demo screenshots
 
-Here are some screenshots of a chatbot built from synthetic patient data: one of the [Synthea](https://synthetichealth.github.io/synthea/)-generated HL7 FHIR records that ship with this sample. The patient is not a real person.
+Here are some screenshots of a chatbot built from synthetic patient data: one of the [Synthea](https://synthetichealth.github.io/synthea/)-generated HL7 FHIR records that ship with this sample. The patient is not a real person. Each answer marked **Verified** was proved by cvc5 from the theory built from the record.
 
-![A chatbot built from a synthetic Synthea FHIR patient record](assets/fhir-screenshot-1.png)
+Asked to summarize the patient's medical history, the chatbot lists the patient's demographics, both well-child visits with their measurements, vital signs, condition and immunizations, and the claims:
 
-![A chatbot built from a synthetic Synthea FHIR patient record](assets/fhir-screenshot-2.png)
+![Chat tab for the synthetic patient Stanton Schimmel: a verified summary of the patient's demographics, two well-child visits and claims](assets/fhir-screenshot-1.png)
+
+Yes/no and "when" questions are proved too. The highest systolic reading in the record is 109, so the answer to "Has his blood pressure ever been over 120?" is a proved "No.", and the last reading is found with its date:
+
+![The same chat answering "Has his blood pressure ever been over 120?" with a verified "No." and "What was his last blood pressure reading and when was that?" with a verified "102/90 mm[Hg], on July 1, 2026"](assets/fhir-screenshot-2.png)
 
 ## Formal logic
 
