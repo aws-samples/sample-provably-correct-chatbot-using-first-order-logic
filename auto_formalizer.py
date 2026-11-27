@@ -1167,6 +1167,15 @@ def formalize_document() -> dict:
 
 
 
+# cvc5 options for answering chat questions. Questions like "the highest
+# reading" or "never over 110" put a "forall" over the theory's sorts, which
+# cvc5's default instantiation often leaves UNKNOWN (Stanton Schimmel: all
+# ten attempts at "What was his highest blood pressure reading and when?").
+# Model-based instantiation decides them over the closed-world definitions
+# these theories use. Build-time checks keep cvc5's defaults.
+CHAT_CVC5_OPTIONS = "(set-option :mbqi true)"
+
+
 def _cvc5_verdict(theory: str, fragment: str, stats: Statistics,
                   print_out_theories: bool) -> str:
     """
@@ -1198,10 +1207,7 @@ def prove_yes_no(theory: str, fragment: str, stats: Statistics,
     if problem is not None:
         print(f"pyn: not provable: {problem}")
         return dict(answer=None, evidence=None, verdicts=None)
-    # Negating an "exists" gives a "forall", which cvc5's default
-    # instantiation often leaves UNKNOWN; model-based instantiation decides
-    # the closed-world definitions these theories use.
-    mbqi = "(set-option :mbqi true)"
+    mbqi = CHAT_CVC5_OPTIONS
     if_yes = _cvc5_verdict(theory, f"{mbqi}\n{fragment}\n(assert {YES_NO_SYMBOL})",
                            stats, print_out_theories)
     if_no = _cvc5_verdict(theory, f"{mbqi}\n{fragment}\n(assert (not {YES_NO_SYMBOL}))",
@@ -1273,7 +1279,7 @@ def answer_q(theory: Optional[str],
                     answer = proof["answer"] if generate_actual_answer else "ANSWERABLE"
                 print(f"aq: answer_q -> {answer}")
                 return answer
-            run_result = run_cvc5(theory, q_logical_form, stats,
+            run_result = run_cvc5(theory, f"{CHAT_CVC5_OPTIONS}\n{q_logical_form}", stats,
                                     print_out_theories=print_out_theories)
             valid: Sat = run_result["validity"]
             print(f"aq: validity {valid}")

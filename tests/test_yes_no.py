@@ -89,6 +89,32 @@ def test_a_malformed_question_is_not_a_no():
     assert "UNSAT" not in r["verdicts"].values()
 
 
+@needs_cvc5
+def test_a_highest_reading_question_gets_a_model(monkeypatch):
+    # The logical form the chatbot wrote for "What was his highest blood
+    # pressure reading and when was that?"; without model-based
+    # instantiation cvc5 answered UNKNOWN in all ten attempts.
+    form = """
+    (declare-const answer-encounter Encounter)
+    (declare-const answer-systolic Real)
+    (declare-const answer-time String)
+    (assert (obs-value answer-encounter "Systolic Blood Pressure" answer-systolic "mm[Hg]"))
+    (assert (enc-start answer-encounter answer-time))
+    (assert (forall ((e Encounter) (v Real))
+      (=> (obs-value e "Systolic Blood Pressure" v "mm[Hg]") (<= v answer-systolic))))
+    """
+    monkeypatch.setattr(af, "convert_question_to_logical_form",
+                        lambda q, theory, stats: {"logical_form": form})
+    seen = {}
+    monkeypatch.setattr(af, "get_model_output_2_nat_lang",
+                        lambda **kw: seen.update(kw) or {"answer": "109 on 2026-05-27."})
+    answer = af.answer_q(THEORY, "What was his highest blood pressure reading and when?",
+                         stats=Statistics(), print_out_theories=False)
+    assert answer == "109 on 2026-05-27."
+    assert "(define-fun answer-systolic () Real 109.0)" in seen["get_model_output"]
+    assert '"2026-05-27"' in seen["get_model_output"]
+
+
 def test_a_value_the_theory_never_uses_is_not_a_no():
     # Without the guard this is UNSAT for "yes" and a confident wrong "no".
     assert prove(ever_over(110.0, "Systolic BP"))["answer"] is None
