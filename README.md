@@ -35,6 +35,14 @@ Before describing how this project works, I will first set some context by intro
 
 [^1]: There are some minor exceptions, due to the translation to/from natural language and first-order logic; see [FAQ1](#faq1-will-this-solution-confabulate).
 
+## Demo screenshots
+
+Here are some screenshots of a chatbot built from synthetic patient data: one of the [Synthea](https://synthetichealth.github.io/synthea/)-generated HL7 FHIR records that ship with this sample. The patient is not a real person.
+
+![A chatbot built from a synthetic Synthea FHIR patient record](assets/fhir-screenshot-1.png)
+
+![A chatbot built from a synthetic Synthea FHIR patient record](assets/fhir-screenshot-2.png)
+
 ## Formal logic
 
 Formal logic is a systematic method of reasoning that uses symbolic or formal languages (languages that focus on form or syntax over function) to represent and analyze arguments, propositions, and inferences. It focuses on the structure (form) of logical arguments rather than their semantics, allowing for rigorous evaluation of validity and soundness. Formal logic uses precise symbols and rules to represent logical relationships, such as implication (⇒),universal quantification (∀),existential quantification (∃), conjunction (∧), disjunction (∨), and negation (¬).
