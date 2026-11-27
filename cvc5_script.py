@@ -252,6 +252,31 @@ _YES_NO_ALLOWED_HEADS = {"define-fun", "define-funs-rec", "define-fun-rec",
                          "set-logic", "set-option"}
 
 
+_YES_NO_OPENERS = {"is", "are", "was", "were", "am", "has", "have", "had",
+                   "do", "does", "did", "can", "could", "will", "would",
+                   "should", "shall", "may", "might", "must"}
+
+
+def is_yes_no_question(question: str) -> bool:
+    """
+    Whether the question itself asks for yes or no: it opens with an
+    auxiliary verb. Decided from the question, not from the translation, so
+    a translator that turns "Summarize ..." into "does any record exist?"
+    cannot answer it "Yes".
+
+    >>> is_yes_no_question("Has his blood pressure ever been over 110?")
+    True
+    >>> is_yes_no_question("  Is the patient allergic to penicillin?")
+    True
+    >>> is_yes_no_question("Summarize this patient's medical history")
+    False
+    >>> is_yes_no_question("What was his highest blood pressure reading?")
+    False
+    """
+    words = re.findall(r"[A-Za-z']+", question or "")
+    return bool(words) and words[0].lower() in _YES_NO_OPENERS
+
+
 def is_yes_no_form(fragment: Optional[str]) -> bool:
     """
     Whether a question's logical form is the yes/no shape.

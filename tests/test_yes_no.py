@@ -137,6 +137,19 @@ def test_answer_q_answers_yes_no_questions_by_proof(monkeypatch):
                        generate_actual_answer=False, stats=Statistics()) == "ANSWERABLE"
 
 
+def test_a_yes_no_form_for_another_kind_of_question_is_not_answered(monkeypatch):
+    # Regression: "Summarize this patient's medical history" was translated
+    # into "does any record exist?", proved, and answered "Yes."
+    monkeypatch.setattr(af, "convert_question_to_logical_form",
+                        lambda q, theory, stats: {"logical_form": ever_over(100.0)})
+    proved = []
+    monkeypatch.setattr(af, "prove_yes_no",
+                        lambda *a, **kw: proved.append(1) or {"answer": "Yes."})
+    assert af.answer_q(THEORY, "Summarize this patient's medical history",
+                       stats=Statistics()) is None
+    assert proved == []
+
+
 def test_an_unproved_yes_no_question_is_i_dont_know(monkeypatch):
     monkeypatch.setattr(af, "convert_question_to_logical_form",
                         lambda q, theory, stats: {"logical_form": ever_over(110.0)})

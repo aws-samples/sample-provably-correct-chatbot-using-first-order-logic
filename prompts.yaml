@@ -19,10 +19,12 @@ default:
     {theory}
     ```
 
-    If the question can only be answered yes or no ("Has ...?", "Is ...?",
-    "Did ...?", "Was ...?", "Does ...?", "Are ...?", "Were ...?",
-    "Can ...?"), do NOT assert anything. Instead write exactly one Boolean
-    definition that is true exactly when the answer is yes:
+    Only if the question itself asks for yes or no, that is it starts with
+    "Has", "Is", "Did", "Was", "Does", "Are", "Were", "Can" or a similar
+    auxiliary verb, do NOT assert anything. Instead write exactly one
+    Boolean definition that is true exactly when the answer is yes (never
+    turn any other question, such as "What ...?" or "Summarize ...", into a
+    yes/no one):
 
     ```result
     (define-fun yes-no-answer () Bool

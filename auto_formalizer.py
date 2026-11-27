@@ -61,7 +61,7 @@ from questions_similarity import QuestionSimilarity
 from cvc5_script import (
     find_and_remove_set_logic_spans, find_and_remove_set_option_spans,
     build_cvc5_script, classify_cvc5_output, cvc5_path,
-    YES_NO_SYMBOL, is_yes_no_form, yes_no_form_problem)
+    YES_NO_SYMBOL, is_yes_no_form, is_yes_no_question, yes_no_form_problem)
 
 
 set_max_num_files(16*1024)
@@ -1270,6 +1270,14 @@ def answer_q(theory: Optional[str],
             print_multiline("aq: q_logical_form> ", q_logical_form)
             if logic_out is not None:
                 logic_out.update(question=q_logical_form, answer=None)
+            if is_yes_no_form(q_logical_form) and not is_yes_no_question(question):
+                # The translator made a yes/no form of a question that does
+                # not ask yes or no ("Summarize ..." became "does any record
+                # exist?" and was answered "Yes."). Proving it would answer
+                # a different question.
+                print("aq: yes/no form for a question that is not yes/no; I don't know")
+                print(f"aq: answer_q -> {answer}")
+                return answer
             if is_yes_no_form(q_logical_form):
                 proof = prove_yes_no(theory, q_logical_form, stats,
                                      print_out_theories=print_out_theories)
