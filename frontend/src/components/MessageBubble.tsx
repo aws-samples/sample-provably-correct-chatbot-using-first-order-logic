@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT-0
 
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import { Message } from '../types';
 
 interface MessageBubbleProps {
@@ -75,6 +76,29 @@ function joinLogic(question?: string, answer?: string): string | undefined {
  * Text with, when it has a logical form, a circular-arrows button on its
  * right that flips between the two.
  */
+/**
+ * A message's text, rendered as Markdown (answers use **bold**, lists and
+ * paragraphs). react-markdown builds React elements and ignores raw HTML,
+ * so text from the model or the user cannot inject markup. Links open in a
+ * new tab without access to this page.
+ */
+function MessageMarkdown({ text }: { text: string }) {
+  return (
+    <div className="message-text">
+      <ReactMarkdown
+        skipHtml
+        components={{
+          a: ({ node: _node, ...props }) => (
+            <a {...props} target="_blank" rel="noopener noreferrer" />
+          ),
+        }}
+      >
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
 function FlippableText({ text, logic }: { text: string; logic?: string }) {
   const [showLogic, setShowLogic] = useState(false);
   const logical = showLogic && !!logic;
@@ -84,7 +108,7 @@ function FlippableText({ text, logic }: { text: string; logic?: string }) {
       {logical ? (
         <pre className="message-logic" aria-label="Logical form">{logic}</pre>
       ) : (
-        <span className="message-text">{text}</span>
+        <MessageMarkdown text={text} />
       )}
       {logic && (
         <button

@@ -83,6 +83,20 @@
 
 .message-body .message-text {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Markdown inside a bubble: keep the bubble's spacing, not the page's. */
+.message-text > :first-child { margin-top: 0; }
+.message-text > :last-child { margin-bottom: 0; }
+.message-text p { margin: 0 0 0.6em; }
+.message-text ul,
+.message-text ol { margin: 0.2em 0 0.6em; padding-left: 1.3em; }
+.message-text li { margin: 0.1em 0; }
+.message-text code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.92em;
 }
 
 .message-logic {
