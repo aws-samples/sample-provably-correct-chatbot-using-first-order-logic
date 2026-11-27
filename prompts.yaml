@@ -19,6 +19,22 @@ default:
     {theory}
     ```
 
+    If the question can only be answered yes or no ("Has ...?", "Is ...?",
+    "Did ...?", "Was ...?", "Does ...?", "Are ...?", "Were ...?",
+    "Can ...?"), do NOT assert anything. Instead write exactly one Boolean
+    definition that is true exactly when the answer is yes:
+
+    ```result
+    (define-fun yes-no-answer () Bool
+      <a formula over the theory's own symbols>)
+    ```
+
+    Use only sorts, functions, constants and string values that already
+    appear in the theory, spelled exactly as there; no assert, no
+    declare-const, no declare-fun. Quantify over the theory's sorts when the
+    question says "ever", "any", "never" or "all". The system then proves
+    whether the theory makes yes-no-answer true or false.
+
     Return the resulting logical forms as
     
     ```result

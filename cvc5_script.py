@@ -232,3 +232,108 @@ def classify_cvc5_output(stdout: str, stderr: str) -> Tuple[str, Optional[str]]:
     m = re.search(r"sat\s*\n\((.*)\)\s*$", stdout, re.MULTILINE | re.DOTALL)
     get_model_output = m.group(1).strip() if m else None
     return validity, get_model_output
+
+
+# --- Yes/no questions -------------------------------------------------------
+# A yes/no question is translated into one Boolean definition,
+#     (define-fun yes-no-answer () Bool <true exactly when the answer is yes>)
+# and answered by proof: "yes" when the theory plus (assert (not
+# yes-no-answer)) is unsatisfiable while (assert yes-no-answer) is
+# satisfiable, "no" the other way round. A bare satisfiability check cannot
+# answer "no": its only evidence would be an UNSAT, which a mistranslated
+# question produces too.
+
+YES_NO_SYMBOL = "yes-no-answer"
+_YES_NO_RE = re.compile(r"\(\s*define-fun\s+" + re.escape(YES_NO_SYMBOL) + r"\s+\(\s*\)\s+Bool\b")
+# Forms a yes/no fragment may contain: definitions only. An assert or a new
+# constant would change the theory the answer is proved from.
+_YES_NO_ALLOWED_HEADS = {"define-fun", "define-funs-rec", "define-fun-rec",
+                         "check-sat", "get-model", "get-value",
+                         "set-logic", "set-option"}
+
+
+def is_yes_no_form(fragment: Optional[str]) -> bool:
+    """
+    Whether a question's logical form is the yes/no shape.
+
+    >>> is_yes_no_form("(define-fun yes-no-answer () Bool (> 3 2))")
+    True
+    >>> is_yes_no_form("(declare-const answer Int)(assert (= answer 3))")
+    False
+    """
+    return bool(fragment) and bool(_YES_NO_RE.search(fragment))
+
+
+def _without_comments(text: str) -> str:
+    """Drop ; comments, leaving string literals alone."""
+    out, in_string = [], False
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            in_string = not in_string
+        elif c == ";" and not in_string:
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def top_level_heads(fragment: str) -> List[str]:
+    """
+    The command name of each top-level s-expression, in order.
+
+    >>> top_level_heads('(define-fun a () Bool true) ; x\\n(assert a) (check-sat)')
+    ['define-fun', 'assert', 'check-sat']
+    >>> top_level_heads('(define-fun s () String ")(")')
+    ['define-fun']
+    """
+    text = _without_comments(fragment)
+    heads: List[str] = []
+    depth, in_string, start = 0, False, None
+    for i, c in enumerate(text):
+        if c == '"':
+            in_string = not in_string
+        elif in_string:
+            continue
+        elif c == "(":
+            if depth == 0:
+                start = i + 1
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0 and start is not None:
+                body = text[start:i].split()
+                heads.append(body[0] if body else "")
+                start = None
+    return heads
+
+
+def yes_no_form_problem(fragment: str, theory: str) -> Optional[str]:
+    """
+    Why a yes/no fragment cannot be answered by proof, or None if it can.
+    Its forms must be definitions only, it must define yes-no-answer, and
+    every string value it mentions must occur in the theory (a value the
+    theory never uses, say "Systolic BP" for "Systolic Blood Pressure",
+    makes yes-no-answer false for no reason and would prove a wrong "no").
+
+    >>> th = '(define-fun obs ((m String) (v Real)) Bool (and (= m "Systolic Blood Pressure") (= v 109.0)))'
+    >>> ok = '(define-fun yes-no-answer () Bool (exists ((v Real)) (and (obs "Systolic Blood Pressure" v) (> v 110.0))))'
+    >>> yes_no_form_problem(ok, th) is None
+    True
+    >>> yes_no_form_problem(ok.replace("Systolic Blood Pressure", "Systolic BP"), th)
+    'the question uses a value the theory never mentions: "Systolic BP"'
+    >>> yes_no_form_problem(ok + " (assert false)", th)
+    'a yes/no question may only define yes-no-answer, not assert'
+    """
+    if not is_yes_no_form(fragment):
+        return f"no (define-fun {YES_NO_SYMBOL} () Bool ...)"
+    for head in top_level_heads(fragment):
+        if head not in _YES_NO_ALLOWED_HEADS:
+            return f"a yes/no question may only define {YES_NO_SYMBOL}, not {head}"
+    for value in re.findall(r'"((?:[^"]|"")*)"', _without_comments(fragment)):
+        if f'"{value}"' not in theory:
+            return f'the question uses a value the theory never mentions: "{value}"'
+    return None

@@ -60,7 +60,8 @@ from questions_similarity import QuestionSimilarity
 # (kiro_tools/cvc5_checker.py) so both judge a theory identically.
 from cvc5_script import (
     find_and_remove_set_logic_spans, find_and_remove_set_option_spans,
-    build_cvc5_script, classify_cvc5_output, cvc5_path)
+    build_cvc5_script, classify_cvc5_output, cvc5_path,
+    YES_NO_SYMBOL, is_yes_no_form, yes_no_form_problem)
 
 
 set_max_num_files(16*1024)
@@ -1166,6 +1167,67 @@ def formalize_document() -> dict:
 
 
 
+def _cvc5_verdict(theory: str, fragment: str, stats: Statistics,
+                  print_out_theories: bool) -> str:
+    """
+    SAT / UNSAT / UNKNOWN / ERROR for theory + fragment. Unlike run_cvc5's
+    validity, a cvc5 error stays ERROR here (run_cvc5 reports any non-zero
+    exit as UNSAT, which a proof of "no" must not mistake for one).
+    """
+    r = run_cvc5(theory, fragment, stats, print_out_theories=print_out_theories)
+    if r.get("validity") is None:
+        return "ERROR"
+    verdict, _model = classify_cvc5_output(r.get("stdout") or "", r.get("stderr") or "")
+    return verdict
+
+
+def prove_yes_no(theory: str, fragment: str, stats: Statistics,
+                 print_out_theories: bool = True) -> dict:
+    """
+    Answer a yes/no question by proof. `fragment` defines yes-no-answer
+    (cvc5_script.YES_NO_SYMBOL). The answer is "Yes." when the theory with
+    yes-no-answer false is unsatisfiable and with it true is satisfiable, so
+    the theory entails it; "No." the other way round. Anything else (both
+    satisfiable: the theory leaves it open; both unsatisfiable: the theory is
+    inconsistent; UNKNOWN, ERROR, a fragment that asserts, or a value the
+    theory never uses) answers None, i.e. "I don't know".
+
+    Returns {"answer", "evidence", "verdicts"}; evidence states the proof.
+    """
+    problem = yes_no_form_problem(fragment, theory)
+    if problem is not None:
+        print(f"pyn: not provable: {problem}")
+        return dict(answer=None, evidence=None, verdicts=None)
+    # Negating an "exists" gives a "forall", which cvc5's default
+    # instantiation often leaves UNKNOWN; model-based instantiation decides
+    # the closed-world definitions these theories use.
+    mbqi = "(set-option :mbqi true)"
+    if_yes = _cvc5_verdict(theory, f"{mbqi}\n{fragment}\n(assert {YES_NO_SYMBOL})",
+                           stats, print_out_theories)
+    if_no = _cvc5_verdict(theory, f"{mbqi}\n{fragment}\n(assert (not {YES_NO_SYMBOL}))",
+                          stats, print_out_theories)
+    print(f"pyn: with {YES_NO_SYMBOL} true: {if_yes}; false: {if_no}")
+    verdicts = dict(true=if_yes, false=if_no)
+    if if_yes == "SAT" and if_no == "UNSAT":
+        return dict(answer="Yes.", verdicts=verdicts,
+                    evidence=f"{YES_NO_SYMBOL} = true: the theory with "
+                             f"(assert (not {YES_NO_SYMBOL})) is unsatisfiable")
+    if if_yes == "UNSAT" and if_no != "SAT" and if_no != "UNSAT":
+        # The theory entails "no" also when the theory alone is consistent
+        # (theory + not-answer is then satisfiable by any of its models),
+        # which needs no negated quantifier.
+        alone = _cvc5_verdict(theory, f"{mbqi}\n{fragment}", stats, print_out_theories)
+        verdicts["theory"] = alone
+        print(f"pyn: theory alone: {alone}")
+        if alone == "SAT":
+            if_no = "SAT"
+    if if_yes == "UNSAT" and if_no == "SAT":
+        return dict(answer="No.", verdicts=verdicts,
+                    evidence=f"{YES_NO_SYMBOL} = false: the theory with "
+                             f"(assert {YES_NO_SYMBOL}) is unsatisfiable")
+    return dict(answer=None, evidence=None, verdicts=verdicts)
+
+
 def answer_q(theory: Optional[str],
              question: str,
              generate_actual_answer: bool = True,
@@ -1202,6 +1264,15 @@ def answer_q(theory: Optional[str],
             print_multiline("aq: q_logical_form> ", q_logical_form)
             if logic_out is not None:
                 logic_out.update(question=q_logical_form, answer=None)
+            if is_yes_no_form(q_logical_form):
+                proof = prove_yes_no(theory, q_logical_form, stats,
+                                     print_out_theories=print_out_theories)
+                if proof["answer"] is not None:
+                    if logic_out is not None:
+                        logic_out["answer"] = proof["evidence"]
+                    answer = proof["answer"] if generate_actual_answer else "ANSWERABLE"
+                print(f"aq: answer_q -> {answer}")
+                return answer
             run_result = run_cvc5(theory, q_logical_form, stats,
                                     print_out_theories=print_out_theories)
             valid: Sat = run_result["validity"]
